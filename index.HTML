@@ -1,0 +1,297 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalkulator Stiker Cutting</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: linear-gradient(rgba(0,0,0,0.82), rgba(0,0,0,0.82)),
+              url('background.png') no-repeat center center fixed;
+  background-size: cover;
+  color: white;
+  padding: 20px;
+  margin: 0;
+}
+.wrapper {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.container, .history-box {
+  width: 420px;
+  background: rgba(28, 28, 28, 0.92);
+  backdrop-filter: blur(6px);
+  padding: 20px;
+  border-radius: 12px;
+}
+h2 {
+  text-align: center;
+  margin-top: 0;
+}
+label {
+  display: block;
+  margin-top: 10px;
+}
+input, select, button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 6px;
+  border-radius: 6px;
+  border: none;
+  box-sizing: border-box;
+}
+button {
+  cursor: pointer;
+  font-weight: bold;
+}
+.btn-save {
+  background: #00c896;
+  color: white;
+  margin-top: 15px;
+}
+.btn-clear {
+  background: #ff4d4d;
+  color: white;
+  margin-top: 10px;
+}
+.result {
+  margin-top: 15px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #00ffcc;
+  line-height: 1.6;
+}
+small {
+  display: block;
+  color: #aaa;
+  margin-top: 4px;
+}
+.history-list {
+  max-height: 650px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.history-item {
+  background: rgba(17, 17, 17, 0.9);
+  padding: 12px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  border-left: 4px solid #00c896;
+}
+.history-time {
+  color: #00ffcc;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.customer-name {
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 6px;
+}
+.empty {
+  color: #777;
+  text-align: center;
+  margin-top: 20px;
+}
+</style>
+</head>
+<body>
+
+<div class="wrapper">
+  <div class="container">
+    <h2>Kalkulator Stiker Cutting++</h2>
+
+    <label>Nama Pemesan</label>
+    <input type="text" id="nama" placeholder="Masukkan nama customer">
+
+    <label>Panjang (cm)</label>
+    <input type="number" id="panjang" oninput="hitung()">
+
+    <label>Lebar (cm)</label>
+    <input type="number" id="lebar" oninput="hitung()">
+
+    <label>Jumlah PCS</label>
+    <input type="number" id="pcs" value="1" min="1" oninput="hitung()">
+
+    <label>Jenis Bahan</label>
+    <select id="bahan" onchange="hitung()">
+      <option value="100">Scotchlite / Vinyl (100/cm²)</option>
+    </select>
+
+    <label>Layer Tambahan (%)</label>
+    <input type="number" id="layerTambahan" value="0" min="0" max="300" oninput="hitung()">
+    <small>0 = 1 warna, 20 = aksen kecil, 50 = setengah layer, 100 = full layer kedua</small>
+
+    <label>Tingkat Kesulitan Weed (%)</label>
+    <input type="number" id="kesulitan" value="0" min="0" max="200" oninput="hitung()">
+    <small>0 = normal, 10–30 = detail ringan, 40–70 = detail rumit, 80+ = sangat rumit</small>
+
+    <label>Jasa Desain</label>
+    <input type="number" id="desain" value="0" oninput="hitung()">
+
+    <div class="result" id="hasil">Total: Rp 0</div>
+
+    <button class="btn-save" onclick="simpanTransaksi()">Simpan Transaksi</button>
+    <button class="btn-clear" onclick="hapusSemuaRiwayat()">Hapus Semua Riwayat</button>
+  </div>
+
+  <div class="history-box">
+    <h2>Riwayat Transaksi</h2>
+    <div class="history-list" id="riwayatList"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "ahs_riwayat_transaksi";
+const TTL = 7 * 24 * 60 * 60 * 1000;
+const MIN_HARGA_PER_CM = 45; // batas aman minimum harga/cm²
+
+function formatRupiah(angka) {
+  return angka.toLocaleString("id-ID");
+}
+
+function formatTanggal(timestamp) {
+  const t = new Date(timestamp);
+  return t.toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function hitung() {
+  let nama = document.getElementById("nama").value.trim();
+  let p = Number(document.getElementById("panjang").value);
+  let l = Number(document.getElementById("lebar").value);
+  let pcs = Number(document.getElementById("pcs").value);
+  let bahan = Number(document.getElementById("bahan").value);
+  let layerTambahan = Number(document.getElementById("layerTambahan").value);
+  let kesulitan = Number(document.getElementById("kesulitan").value);
+  let desain = Number(document.getElementById("desain").value);
+
+  if (!p || !l || !pcs) {
+    document.getElementById("hasil").innerHTML = "Total: Rp 0";
+    return null;
+  }
+
+  let luas = p * l;
+  let diskonLuas = 0;
+
+  if (luas > 2500) diskonLuas = 0.70;
+  else if (luas > 1000) diskonLuas = 0.50;
+  else if (luas > 250) diskonLuas = 0.30;
+
+  let hargaFinalPerCm = bahan - (bahan * diskonLuas);
+
+  // Anti rugi: harga/cm² tidak boleh turun di bawah batas minimum
+  if (hargaFinalPerCm < MIN_HARGA_PER_CM) {
+    hargaFinalPerCm = MIN_HARGA_PER_CM;
+  }
+
+  let multiplierLayer = 1 + (layerTambahan / 100);
+  let multiplierKesulitan = 1 + (kesulitan / 100);
+
+  let subtotal = (luas * hargaFinalPerCm * multiplierLayer * multiplierKesulitan) * pcs;
+
+  let diskonPcs = Math.floor(pcs / 5) * 0.05;
+  if (diskonPcs > 0.30) diskonPcs = 0.30;
+
+  let total = subtotal - (subtotal * diskonPcs) + desain;
+  let hargaPerPcs = total / pcs;
+
+  document.getElementById("hasil").innerHTML =
+    "Nama: " + (nama || "-") + "<br>" +
+    "Luas: " + luas + " cm²<br>" +
+    "PCS: " + pcs + "<br>" +
+    "Diskon Luas: " + (diskonLuas * 100) + "%<br>" +
+    "Layer Tambahan: " + layerTambahan + "%<br>" +
+    "Kesulitan Weed: " + kesulitan + "%<br>" +
+    "Diskon PCS: " + (diskonPcs * 100) + "%<br>" +
+    "Harga/cm²: Rp " + formatRupiah(hargaFinalPerCm) + "<br>" +
+    "Harga/pcs: Rp " + formatRupiah(Math.round(hargaPerPcs)) + "<br>" +
+    "Total: Rp " + formatRupiah(Math.round(total));
+
+  return {
+    waktu: Date.now(),
+    nama: nama || "Tanpa Nama",
+    panjang: p,
+    lebar: l,
+    luas,
+    pcs,
+    layerTambahan,
+    kesulitan,
+    desain,
+    diskonLuas,
+    diskonPcs,
+    hargaPerPcs: Math.round(hargaPerPcs),
+    total: Math.round(total)
+  };
+}
+
+function ambilRiwayat() {
+  let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  let sekarang = Date.now();
+
+  data = data.filter(item => (sekarang - item.waktu) < TTL);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+
+  return data;
+}
+
+function simpanTransaksi() {
+  const data = hitung();
+  if (!data) return alert("Isi data dulu sebelum simpan transaksi.");
+
+  let riwayat = ambilRiwayat();
+  riwayat.unshift(data);
+
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(riwayat));
+  tampilkanRiwayat();
+}
+
+function tampilkanRiwayat() {
+  let riwayat = ambilRiwayat();
+  let box = document.getElementById("riwayatList");
+
+  if (!riwayat.length) {
+    box.innerHTML = '<div class="empty">Belum ada transaksi</div>';
+    return;
+  }
+
+  box.innerHTML = riwayat.map(item => `
+    <div class="history-item">
+      <div class="customer-name">${item.nama}</div>
+      <div class="history-time">${formatTanggal(item.waktu)}</div>
+      Ukuran: ${item.panjang} x ${item.lebar} cm (${item.luas} cm²)<br>
+      PCS: ${item.pcs}<br>
+      Layer: ${item.layerTambahan}%<br>
+      Kesulitan: ${item.kesulitan}%<br>
+      Harga/pcs: Rp ${formatRupiah(item.hargaPerPcs)}<br>
+      Total: Rp ${formatRupiah(item.total)}
+    </div>
+  `).join("");
+}
+
+function hapusSemuaRiwayat() {
+  if (confirm("Hapus semua riwayat transaksi?")) {
+    localStorage.removeItem(STORAGE_KEY);
+    tampilkanRiwayat();
+  }
+}
+
+tampilkanRiwayat();
+</script>
+
+</body>
+</html>
+```
